@@ -1,0 +1,17 @@
+{
+  "name": "x4-group-broadcaster-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private web dashboard for sending X4 WhatsApp group announcements",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
+  }
+}
