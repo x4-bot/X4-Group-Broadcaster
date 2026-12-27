@@ -23,8 +23,16 @@ const upload = multer({
   }
 });
 
-if (!PASSWORD || !BOT_URL || !BOT_SECRET) {
-  console.warn('[X4 Broadcaster] Set DASHBOARD_PASSWORD, BOT_BROADCAST_URL, and BOT_BROADCAST_SECRET before using the dashboard.');
+if (PASSWORD.length < 12) {
+  console.warn('[X4 Broadcaster] DASHBOARD_PASSWORD must be at least 12 characters.');
+}
+try {
+  if (new URL(BOT_URL).protocol !== 'https:') throw new Error('HTTPS required');
+} catch {
+  console.warn('[X4 Broadcaster] Set BOT_BROADCAST_URL to the HTTPS base URL of your X4 bot.');
+}
+if (BOT_SECRET.length < 32) {
+  console.warn('[X4 Broadcaster] BOT_BROADCAST_SECRET must be at least 32 characters.');
 }
 
 app.use(express.json({ limit: '32kb' }));
@@ -39,7 +47,7 @@ function makeSession() {
 }
 
 function validSession(req) {
-  if (!PASSWORD) return false;
+  if (PASSWORD.length < 12) return false;
   const cookie = String(req.headers.cookie || '').split(';').map(x => x.trim())
     .find(x => x.startsWith(COOKIE_NAME + '='));
   if (!cookie) return false;
@@ -59,7 +67,7 @@ function requireLogin(req, res, next) {
 }
 
 async function botRequest(route, options = {}) {
-  if (!BOT_URL || !BOT_SECRET) throw new Error('The broadcaster backend is not configured yet.');
+  if (!BOT_URL || !BOT_SECRET || BOT_SECRET.length < 32 || new URL(BOT_URL).protocol !== 'https:') throw new Error('The broadcaster backend is not securely configured yet.');
   const response = await fetch(BOT_URL + route, {
     ...options,
     headers: {
@@ -76,7 +84,7 @@ async function botRequest(route, options = {}) {
 app.post('/api/login', (req, res) => {
   const supplied = Buffer.from(String(req.body?.password || ''));
   const expected = Buffer.from(PASSWORD);
-  const matches = PASSWORD && supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+  const matches = PASSWORD.length >= 12 && supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
   if (!matches) return res.status(401).json({ error: 'Incorrect password.' });
   res.setHeader('Set-Cookie', COOKIE_NAME + '=' + encodeURIComponent(makeSession()) +
     '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=' + Math.floor(SESSION_MS / 1000));
