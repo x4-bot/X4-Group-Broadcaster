@@ -82,16 +82,21 @@ module.exports = {
       await ensureTable(ctx.db);
       const code = extractInviteCode((ctx.args || []).join(' '));
 
-      // Check that the invitation is valid before attempting to join.
-      const invite = await ctx.sock.groupGetInviteInfo(code);
-      if (!invite || !invite.id) throw new Error('WhatsApp did not return valid group information for this invite link.');
-
+      // Join directly using the invite code. Reading invite metadata first can
+      // fail on some WhatsApp group configurations and is not required to join.
       const groupJid = await ctx.sock.groupAcceptInvite(code);
       if (!groupJid || !String(groupJid).endsWith('@g.us')) {
-        throw new Error('The bot did not successfully join the group. Nothing was saved.');
+        throw new Error('WhatsApp did not confirm that the bot joined the group. Nothing was saved.');
       }
 
-      const groupName = String(invite.subject || 'WhatsApp Group').slice(0, 200);
+      // Read the group name only after joining; this does not require admin rights.
+      let groupName = 'WhatsApp Group';
+      try {
+        const metadata = await ctx.sock.groupMetadata(groupJid);
+        if (metadata && metadata.subject) groupName = String(metadata.subject).slice(0, 200);
+      } catch (_) {
+        // The group can still be saved by JID if metadata is temporarily unavailable.
+      }
       await ctx.db.query(
         `INSERT INTO ${TABLE} (group_jid, group_name) VALUES ($1, $2)
          ON CONFLICT (group_jid) DO UPDATE SET group_name = EXCLUDED.group_name`,
