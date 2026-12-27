@@ -75,7 +75,7 @@ async function sendToSavedGroups(ctx, message, label) {
 }
 
 module.exports = {
-  name: 'X4 Group Broadcaster',
+  name: "x4-group-broadcaster",
   commands: {
     addbroadcastgroup: async ctx => {
       requireOwner(ctx);
