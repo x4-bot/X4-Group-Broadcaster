@@ -1,50 +1,77 @@
 # X4 Group Broadcaster
 
-A standalone, owner-controlled plugin for the X4-MD WhatsApp bot. It keeps its group list in a dedicated PostgreSQL table and does not modify the bot's existing source files or settings.
+A private web dashboard for composing and sending announcements to the WhatsApp groups saved by the X4 bot.
 
-## Requirements
+## Features
 
-- X4-MD with its existing CommonJS plugin manager
-- A connected WhatsApp session
-- PostgreSQL configured for the bot (the plugin manager supplies `ctx.db`)
-- The bot owner's number configured correctly in the bot's `OWNER_NUMBER` setting
+- Password-protected dashboard with an HTTP-only, 12-hour session cookie.
+- Select individual saved groups or all saved groups.
+- Compose text and add a website or tournament link.
+- Upload one JPEG, PNG, or WebP image (maximum 8 MB).
+- Sequential delivery with a per-group success/failure report.
+- Confirmation before sending.
+- The dashboard does not store the WhatsApp session or WhatsApp credentials.
 
-## Install
+## Architecture
 
-1. Open the raw plugin file:
-   https://raw.githubusercontent.com/x4-bot/X4-Group-Broadcaster/main/x4-group-broadcaster.js
-2. Send this command to your X4 bot as the configured owner:
+The dashboard is a separate Node web service. It calls a small authenticated API in the main X4 bot. The bot sends messages using its already-connected WhatsApp session and reads the saved group list from the existing `x4_broadcast_groups` PostgreSQL table.
 
-   `.install https://raw.githubusercontent.com/x4-bot/X4-Group-Broadcaster/main/x4-group-broadcaster.js`
+The dashboard and bot communicate over HTTPS using a shared secret. The secret is used only by the dashboard backend and bot backend; it is never sent to browser JavaScript.
 
-3. Check that it loaded with `.plugin list`.
+## Deploy the dashboard on Render
 
-The repository is private. The bot's runtime must be able to fetch the raw file. If GitHub denies unauthenticated access to the private file, use the plugin manager's supported public Gist installation route with an approved distribution copy, or deploy the plugin source through a trusted HTTPS endpoint accessible to the bot. Do not make this repository public just to install it.
+Create a Node web service from this repository:
 
-## Commands
+- Build command: `npm install`
+- Start command: `npm start`
+- Runtime: Node 20 or newer
+- Region: preferably the same region as the main X4 bot
 
-| Command | Purpose |
+Set these environment variables on the dashboard service:
+
+| Variable | Value |
 | --- | --- |
-| `.addbroadcastgroup <WhatsApp invite link>` | Validate the invite and ask the bot to join; save the group only after joining succeeds |
-| `.broadcastgroups` | List saved groups and their numbers |
-| `.removebroadcastgroup <number>` | Remove one saved group from the broadcast list |
-| `.broadcast <message>` | Send a text announcement to saved groups |
-| `.broadcasttest [message]` | Send a test message to saved groups |
+| `DASHBOARD_PASSWORD` | A strong private password of at least 12 characters |
+| `BOT_BROADCAST_URL` | The base HTTPS URL of the main X4 bot Render service, without a trailing slash |
+| `BOT_BROADCAST_SECRET` | A random secret of at least 32 characters |
 
-All commands are restricted to the configured bot owner.
+Set this environment variable on the main X4 bot Render service:
 
-## How it works
+| Variable | Value |
+| --- | --- |
+| `BROADCASTER_API_SECRET` | Exactly the same value as dashboard `BOT_BROADCAST_SECRET` |
 
-- Only WhatsApp group invite links are accepted.
-- The bot checks the invite and joins the group before saving its group JID.
-- Saved groups are stored in the separate `x4_broadcast_groups` PostgreSQL table.
-- Messages are sent sequentially with a short delay between groups.
-- Removing a group from this list does not make the bot leave that WhatsApp group.
+Keep every existing environment variable unchanged. Adding the new bot variable triggers a bot deploy. The dashboard is not usable until all three dashboard variables and the bot secret are configured.
 
-## Important
+## Main X4 bot integration
 
-- Use this only in groups where you have permission to post announcements. Respect each group's rules and member expectations.
-- The bot must remain a member of each saved group.
-- WhatsApp may restrict accounts using unofficial WhatsApp Web automation. This plugin does not bypass WhatsApp limits or restrictions.
-- This plugin does not use the official WhatsApp Cloud API; Cloud API group messaging has separate limitations.
-- The plugin is standalone. It does not edit or replace files in the main X4 bot repository.
+The main bot repository contains:
+
+- `src/broadcast-api.js` — authenticated group-list and send endpoints.
+- `src/index.js` — registers the API and accepts a bounded JSON image payload.
+
+The private endpoints are:
+
+- `GET /api/broadcast/groups`
+- `POST /api/broadcast/send`
+
+They require the `x-broadcast-secret` header. Never call them directly from browser JavaScript.
+
+## Manage groups
+
+Continue using the X4 bot commands:
+
+- `.addbroadcastgroup <WhatsApp invite link>`
+- `.broadcastgroups`
+- `.removebroadcastgroup <group number>`
+
+The dashboard lists only groups already saved by the plugin. Install the group-management plugin in the X4 bot if it is not installed yet.
+
+## Safety and limitations
+
+- Use only in groups where you have permission to post announcements.
+- The bot must remain a member of each selected group.
+- Broadcasts are sent one group at a time with a short delay; large sends take time.
+- The dashboard confirms before sending and reports individual failures.
+- This uses the X4 bot's Baileys WhatsApp Web connection, not the official WhatsApp Cloud API. It does not bypass WhatsApp policies, rate limits, or account restrictions.
+- Keep the dashboard password and shared API secret private. Rotate the shared secret if it is exposed.
